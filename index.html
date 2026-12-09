@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Samnvay Haat 2026 — QR Scanner</title>
+  <title>Samnvay Haat 2026 — Group QR Scanner</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body {
@@ -33,36 +32,31 @@
       font-size: 16px;
     }
     #reader { width: 100%; margin-top: 18px; }
-    #result {
+    #status {
       background: #eef5ff;
       padding: 14px;
       margin-top: 18px;
       overflow-wrap: anywhere;
       border-radius: 8px;
     }
-    #token { font-family: monospace; }
   </style>
 </head>
 <body>
 <main>
-  <h2>Samnvay Haat 2026 — QR Scanner</h2>
-  <p>Allow camera access to scan an individual visitor ticket.</p>
+  <h2>Samnvay Haat 2026 — Gate Scanner</h2>
+  <p>Scan the group's e-ticket QR code. One scan checks in the entire group.</p>
 
   <button onclick="startScanner()">Start Camera</button>
   <button onclick="stopScanner()">Stop Camera</button>
 
   <div id="reader"></div>
-
-  <section id="result" hidden>
-    <h3>QR code detected</h3>
-    <p id="token"></p>
-    <button onclick="copyToken()">Copy QR Token</button>
-    <p id="copyStatus"></p>
-  </section>
-  <p id="status"></p>
+  <p id="status">Scanner ready.</p>
 </main>
 
 <script>
+  const APPS_SCRIPT_URL =
+    "https://script.google.com/macros/s/AKfycbzXSlXRKZipLaXbEomU-KipPBkcJ2RKGUiQ9OBwExyeaEWJ20TbEflqb8m1XUr5yndO/exec";
+
   let scanner = null;
   let scanned = false;
 
@@ -72,38 +66,53 @@
       "Requesting camera permission...";
 
     try {
+      if (!window.Html5Qrcode) {
+        throw new Error("QR scanner library could not load.");
+      }
+
       if (!scanner) {
         scanner = new Html5Qrcode("reader");
       }
 
       const cameras = await Html5Qrcode.getCameras();
+
       if (!cameras || cameras.length === 0) {
         throw new Error("No camera detected.");
       }
 
-      const camera = cameras[0].id;
+      const camera =
+        cameras.find(c => /back|rear|environment/i.test(c.label)) ||
+        cameras[0];
 
       await scanner.start(
-        camera,
+        camera.id,
         { fps: 10, qrbox: { width: 240, height: 240 } },
-        (decodedText) => {
+        async (decodedText) => {
           if (scanned) return;
           scanned = true;
 
-          document.getElementById("token").textContent = decodedText;
-          document.getElementById("result").hidden = false;
           document.getElementById("status").textContent =
-            "QR successfully read. Verification is still required.";
-          stopScanner();
+            "QR scanned. Opening secure verification page...";
+
+          await stopScanner();
+
+          const checkinUrl =
+            APPS_SCRIPT_URL +
+            "?view=checkin&token=" +
+            encodeURIComponent(decodedText);
+
+          window.location.href = checkinUrl;
         },
         () => {}
       );
 
       document.getElementById("status").textContent =
-        "Camera is running. Point it at a ticket QR code.";
+        "Camera is running. Point it at the group e-ticket QR code.";
+
     } catch (error) {
       document.getElementById("status").textContent =
         "Camera error: " + error.message;
+      scanned = false;
     }
   }
 
@@ -112,14 +121,6 @@
       await scanner.stop();
     }
   }
-
-  async function copyToken() {
-    const value = document.getElementById("token").textContent;
-    await navigator.clipboard.writeText(value);
-    document.getElementById("copyStatus").textContent =
-      "Token copied.";
-  }
 </script>
 </body>
 </html>
-
